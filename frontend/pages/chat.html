@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Pulse Chat</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <!-- Socket.io client -->
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── SIDEBAR ──────────────────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-logo">
+        <div class="dot">💬</div>
+        <span>Pulse</span>
+      </div>
+      <button class="btn btn-icon" onclick="openCreateRoom()" title="New Room">＋</button>
+    </div>
+
+    <div class="sidebar-search">
+      <div class="search-input-wrap">
+        <span style="color:var(--text3);font-size:.85rem;">🔍</span>
+        <input type="text" placeholder="Search rooms..." id="room-search" oninput="filterRooms()"/>
+      </div>
+    </div>
+
+    <div class="room-list" id="room-list">
+      <div class="sidebar-section"><span>Rooms</span></div>
+      <div style="padding:1rem;color:var(--text3);font-size:.8rem;">Loading...</div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="self-avatar" id="self-avatar" onclick="openProfile()" title="Edit Profile" style="cursor:pointer;"></div>
+      <div class="self-info">
+        <div class="uname" id="self-username"></div>
+        <div class="status-text">Online</div>
+      </div>
+      <button class="btn btn-icon" onclick="logout()" title="Logout">🚪</button>
+    </div>
+  </aside>
+
+  <!-- ── CHAT MAIN ─────────────────────────────────────────────────────────── -->
+  <div class="chat-area" id="chat-area">
+    <!-- Welcome Screen -->
+    <div class="welcome-screen" id="welcome-screen">
+      <div class="big-icon">💬</div>
+      <h2>Welcome to Pulse Chat</h2>
+      <p>Pick a room on the left to start chatting, or create a new one!</p>
+      <button class="btn btn-ghost" onclick="openCreateRoom()" style="margin-top:.5rem;">+ Create Room</button>
+    </div>
+
+    <!-- Chat UI (hidden until room selected) -->
+    <div id="chat-ui" style="display:none;flex:1;flex-direction:column;overflow:hidden;display:none;">
+      <!-- Header -->
+      <div class="chat-header">
+        <div class="chat-header-left">
+          <div class="chat-header-icon" id="header-icon">💬</div>
+          <div>
+            <h2 id="header-name">—</h2>
+            <div class="chat-header-sub" id="header-sub"></div>
+          </div>
+        </div>
+        <div class="chat-header-actions">
+          <button class="btn btn-icon" onclick="openMembersList()" title="Members">👥</button>
+        </div>
+      </div>
+
+      <!-- Messages -->
+      <div class="messages-area" id="messages-area"></div>
+
+      <!-- Typing indicator -->
+      <div class="typing-indicator" id="typing-indicator">
+        <div class="typing-dots"><span></span><span></span><span></span></div>
+        <span id="typing-text"></span>
+      </div>
+
+      <!-- Input -->
+      <div class="chat-input-area">
+        <div class="emoji-bar">
+          <button class="emoji-btn" onclick="insertEmoji('👍')">👍</button>
+          <button class="emoji-btn" onclick="insertEmoji('❤️')">❤️</button>
+          <button class="emoji-btn" onclick="insertEmoji('😂')">😂</button>
+          <button class="emoji-btn" onclick="insertEmoji('🔥')">🔥</button>
+          <button class="emoji-btn" onclick="insertEmoji('🎉')">🎉</button>
+          <button class="emoji-btn" onclick="insertEmoji('👀')">👀</button>
+          <button class="emoji-btn" onclick="insertEmoji('✅')">✅</button>
+          <button class="emoji-btn" onclick="insertEmoji('🚀')">🚀</button>
+        </div>
+        <div class="chat-input-wrap">
+          <textarea id="msg-input" rows="1" placeholder="Type a message…"
+            oninput="handleInput()" onkeydown="handleKeydown(event)"></textarea>
+          <button class="send-btn" id="send-btn" onclick="sendMessage()" disabled title="Send">➤</button>
+        </div>
+        <div class="char-count" id="char-count"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ONLINE USERS PANEL ─────────────────────────────────────────────────── -->
+  <div class="users-panel" id="users-panel">
+    <div class="users-panel-header">Online — <span id="online-count">0</span></div>
+    <div class="users-panel-list" id="users-panel-list"></div>
+  </div>
+</div>
+
+<!-- ── CREATE ROOM MODAL ──────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="create-room-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Create New Room</h3>
+      <button class="modal-close" onclick="closeModal('create-room-modal')">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Room Name *</label>
+      <input type="text" id="room-name" class="form-control" placeholder="e.g. General" maxlength="40"/>
+    </div>
+    <div class="form-group">
+      <label>Description</label>
+      <input type="text" id="room-desc" class="form-control" placeholder="What's this room for?" maxlength="120"/>
+    </div>
+    <div class="form-group">
+      <label>Icon</label>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;" id="icon-picker">
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">💬</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">🎮</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">🎵</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">📚</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">🏋️</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">🍕</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">🌍</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">💼</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">🎨</span>
+        <span style="font-size:1.2rem;cursor:pointer;" onclick="selectIcon(this)">🚀</span>
+      </div>
+    </div>
+    <div class="form-group" style="display:flex;align-items:center;gap:.75rem;">
+      <input type="checkbox" id="room-private" style="width:16px;height:16px;accent-color:var(--accent);"/>
+      <label for="room-private" style="margin:0;text-transform:none;font-size:.875rem;letter-spacing:0;">Private room (invite only)</label>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('create-room-modal')">Cancel</button>
+      <button class="btn btn-primary" style="width:auto;" onclick="createRoom()">Create Room</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── DIRECT MESSAGE MODAL ──────────────────────────────────────────────── -->
+<div class="modal-overlay" id="dm-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Start Direct Message</h3>
+      <button class="modal-close" onclick="closeModal('dm-modal')">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Search Users</label>
+      <input type="text" id="dm-search" class="form-control" placeholder="Type username..." oninput="filterDmUsers()"/>
+    </div>
+    <div id="dm-user-list" style="max-height:260px;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<!-- ── PROFILE MODAL ──────────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="profile-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Edit Profile</h3>
+      <button class="modal-close" onclick="closeModal('profile-modal')">✕</button>
+    </div>
+    <div style="text-align:center;margin-bottom:1.25rem;">
+      <div id="profile-avatar-big" style="width:64px;height:64px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:700;color:#fff;margin-bottom:.5rem;"></div>
+      <div style="font-size:.82rem;color:var(--text2);">Pick a color:</div>
+      <div style="display:flex;gap:.4rem;justify-content:center;margin-top:.4rem;flex-wrap:wrap;" id="color-picker">
+        <div onclick="selectColor(this)" data-color="#6366f1" style="width:24px;height:24px;border-radius:50%;background:#6366f1;cursor:pointer;"></div>
+        <div onclick="selectColor(this)" data-color="#ec4899" style="width:24px;height:24px;border-radius:50%;background:#ec4899;cursor:pointer;"></div>
+        <div onclick="selectColor(this)" data-color="#f59e0b" style="width:24px;height:24px;border-radius:50%;background:#f59e0b;cursor:pointer;"></div>
+        <div onclick="selectColor(this)" data-color="#10b981" style="width:24px;height:24px;border-radius:50%;background:#10b981;cursor:pointer;"></div>
+        <div onclick="selectColor(this)" data-color="#3b82f6" style="width:24px;height:24px;border-radius:50%;background:#3b82f6;cursor:pointer;"></div>
+        <div onclick="selectColor(this)" data-color="#8b5cf6" style="width:24px;height:24px;border-radius:50%;background:#8b5cf6;cursor:pointer;"></div>
+        <div onclick="selectColor(this)" data-color="#ef4444" style="width:24px;height:24px;border-radius:50%;background:#ef4444;cursor:pointer;"></div>
+        <div onclick="selectColor(this)" data-color="#14b8a6" style="width:24px;height:24px;border-radius:50%;background:#14b8a6;cursor:pointer;"></div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Bio</label>
+      <input type="text" id="profile-bio" class="form-control" placeholder="Tell people about yourself..." maxlength="120"/>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('profile-modal')">Cancel</button>
+      <button class="btn btn-primary" style="width:auto;" onclick="saveProfile()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+// ─── GUARDS ────────────────────────────────────────────────────────────────
+if (!requireAuth()) {}
+const ME = getUser();
+
+// ─── STATE ─────────────────────────────────────────────────────────────────
+let socket = null;
+let rooms  = [];
+let allUsers = [];
+let currentRoom = null;
+let typingTimer = null;
+let isTyping = false;
+let typingUsers = new Map(); // userId -> username
+let selectedIcon = '💬';
+let selectedColor = ME.avatarColor || '#6366f1';
+
+// ─── INIT SELF ──────────────────────────────────────────────────────────────
+document.getElementById('self-username').textContent = ME.username;
+const selfAv = document.getElementById('self-avatar');
+selfAv.textContent = initials(ME.username);
+selfAv.style.cssText = `${avatarStyle(ME.avatarColor)} width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;color:#fff;`;
+
+// ─── SOCKET INIT ───────────────────────────────────────────────────────────
+function initSocket() {
+  socket = io('http://localhost:5000', { auth: { token: getToken() } });
+
+  socket.on('connect', () => {
+    showToast('Connected to Pulse Chat', 'success');
+    loadRooms();
+  });
+
+  socket.on('connect_error', (err) => {
+    showToast('Connection failed: ' + err.message, 'error');
+  });
+
+  // Online users on connect
+  socket.on('users:online', (users) => {
+    updateOnlinePanel(users);
+  });
+
+  // New message
+  socket.on('message:new', (msg) => {
+    if (currentRoom && msg.room === currentRoom._id) {
+      appendMessage(msg);
+      scrollToBottom();
+    }
+    updateRoomPreview(msg);
+  });
+
+  // Typing
+  socket.on('typing:start', ({ roomId, user }) => {
+    if (currentRoom && roomId === currentRoom._id && user.id !== ME.id) {
+      typingUsers.set(user.id, user.username);
+      showTyping();
+    }
+  });
+  socket.on('typing:stop', ({ roomId, userId }) => {
+    typingUsers.delete(userId);
+    if (typingUsers.size === 0) hideTyping();
+    else showTyping();
+  });
+
+  // User status
+  socket.on('user:online', ({ userId, username, avatarColor }) => {
+    updateUserStatus(userId, true);
+    updateOnlinePanelUser(userId, username, avatarColor, true);
+    showToast(`${username} is online`, 'info');
+  });
+  socket.on('user:offline', ({ userId, username }) => {
+    updateUserStatus(userId, false);
+    updateOnlinePanelUser(userId, username, null, false);
+  });
+
+  // Message deleted
+  socket.on('message:deleted', ({ messageId }) => {
+    const el = document.getElementById('msg-' + messageId);
+    if (el) {
+      const bubble = el.querySelector('.msg-bubble');
+      if (bubble) { bubble.textContent = 'This message was deleted'; bubble.classList.add('deleted'); }
+    }
+  });
+
+  socket.on('error', (e) => showToast(e.message, 'error'));
+  socket.on('disconnect', () => showToast('Disconnected', 'error'));
+}
+
+// ─── ROOMS ─────────────────────────────────────────────────────────────────
+async function loadRooms() {
+  try {
+    const res = await GET('/rooms');
+    rooms = res.data;
+    renderRoomList(rooms);
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+function renderRoomList(list) {
+  const container = document.getElementById('room-list');
+  if (!list.length) {
+    container.innerHTML = `<div class="sidebar-section"><span>Rooms</span><button class="btn btn-icon" onclick="openCreateRoom()" style="font-size:.8rem;">＋</button></div>
+      <div style="padding:1.5rem 1rem;text-align:center;color:var(--text3);font-size:.82rem;">No rooms yet.<br>Create one!</div>`;
+    return;
+  }
+  const groups  = list.filter(r => r.type === 'group');
+  const directs = list.filter(r => r.type === 'direct');
+
+  let html = '';
+  if (groups.length) {
+    html += `<div class="sidebar-section"><span>Channels</span><button class="btn btn-icon" onclick="openCreateRoom()" style="font-size:.8rem;padding:.2rem .35rem;">＋</button></div>`;
+    html += groups.map(r => roomItem(r)).join('');
+  }
+  if (directs.length) {
+    html += `<div class="sidebar-section" style="margin-top:.5rem;"><span>Direct</span><button class="btn btn-icon" onclick="openDmModal()" style="font-size:.8rem;padding:.2rem .35rem;">＋</button></div>`;
+    html += directs.map(r => roomItem(r)).join('');
+  }
+  container.innerHTML = html;
+}
+
+function roomItem(room) {
+  const isActive = currentRoom?._id === room._id;
+  if (room.type === 'direct') {
+    const other = room.members.find(m => m._id !== ME.id) || room.members[0];
+    const online = other?.isOnline ? '<div class="online-dot"></div>' : '';
+    return `<div class="room-item${isActive?' active':''}" onclick="selectRoom('${room._id}')">
+      <div class="room-icon user-avatar" style="${avatarStyle(other?.avatarColor)};border-radius:50%;">${initials(other?.username)}${online}</div>
+      <div class="room-info">
+        <div class="room-name">${other?.username || room.name}</div>
+        <div class="room-preview">${other?.isOnline ? '● Online' : '○ Offline'}</div>
+      </div>
+    </div>`;
+  }
+  return `<div class="room-item${isActive?' active':''}" onclick="selectRoom('${room._id}')">
+    <div class="room-icon">${room.icon || '💬'}</div>
+    <div class="room-info">
+      <div class="room-name">${room.name}</div>
+      <div class="room-preview">${room.description || (room.members.length + ' members')}</div>
+    </div>
+  </div>`;
+}
+
+function filterRooms() {
+  const q = document.getElementById('room-search').value.toLowerCase();
+  const filtered = rooms.filter(r => r.name.toLowerCase().includes(q));
+  renderRoomList(filtered);
+}
+
+async function selectRoom(roomId) {
+  const room = rooms.find(r => r._id === roomId);
+  if (!room) return;
+
+  // Leave previous room
+  if (currentRoom) socket.emit('room:leave', currentRoom._id);
+
+  currentRoom = room;
+  typingUsers.clear(); hideTyping();
+
+  // Join room via socket
+  socket.emit('room:join', room._id);
+
+  // Update UI
+  renderRoomList(rooms);
+  showChatUI(room);
+
+  // Load message history
+  await loadMessages(room._id);
+}
+
+function showChatUI(room) {
+  document.getElementById('welcome-screen').style.display = 'none';
+  const ui = document.getElementById('chat-ui');
+  ui.style.display = 'flex';
+
+  if (room.type === 'direct') {
+    const other = room.members.find(m => m._id !== ME.id) || room.members[0];
+    document.getElementById('header-icon').style.cssText = `width:40px;height:40px;border-radius:50%;${avatarStyle(other?.avatarColor)};display:flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:700;color:#fff;`;
+    document.getElementById('header-icon').textContent = initials(other?.username);
+    document.getElementById('header-name').textContent = other?.username || room.name;
+    document.getElementById('header-sub').textContent  = other?.isOnline ? '● Online' : '○ Offline';
+  } else {
+    document.getElementById('header-icon').textContent = room.icon || '💬';
+    document.getElementById('header-icon').style.cssText = '';
+    document.getElementById('header-name').textContent  = room.name;
+    document.getElementById('header-sub').textContent   = room.members.length + ' members';
+  }
+}
+
+async function loadMessages(roomId) {
+  try {
+    document.getElementById('messages-area').innerHTML = '<div style="text-align:center;color:var(--text3);padding:2rem;font-size:.82rem;">Loading messages...</div>';
+    const res = await GET(`/rooms/${roomId}/messages`);
+    renderMessages(res.data);
+    scrollToBottom(true);
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+// ─── MESSAGES ──────────────────────────────────────────────────────────────
+let lastMsgDate = null;
+let lastSenderId = null;
+
+function renderMessages(msgs) {
+  const area = document.getElementById('messages-area');
+  area.innerHTML = '';
+  lastMsgDate = null; lastSenderId = null;
+  if (!msgs.length) {
+    area.innerHTML = '<div style="text-align:center;color:var(--text3);padding:3rem;font-size:.82rem;">No messages yet. Say hello! 👋</div>';
+    return;
+  }
+  msgs.forEach(msg => appendMessage(msg, false));
+}
+
+function appendMessage(msg, scroll = false) {
+  const area = document.getElementById('messages-area');
+  const isSelf = msg.sender._id === ME.id || msg.sender.id === ME.id;
+
+  // Day divider
+  const msgDay = formatDay(msg.createdAt);
+  if (msgDay !== lastMsgDate) {
+    const div = document.createElement('div');
+    div.className = 'msg-day-divider';
+    div.textContent = msgDay;
+    area.appendChild(div);
+    lastMsgDate = msgDay;
+    lastSenderId = null;
+  }
+
+  // System message
+  if (msg.type === 'system') {
+    const sys = document.createElement('div');
+    sys.className = 'msg-system';
+    sys.textContent = msg.content;
+    area.appendChild(sys);
+    lastSenderId = null;
+    return;
+  }
+
+  const senderId = msg.sender._id || msg.sender.id;
+  const showAvatar = senderId !== lastSenderId;
+  lastSenderId = senderId;
+
+  const row = document.createElement('div');
+  row.className = `msg-row${isSelf ? ' self' : ''}`;
+  row.id = 'msg-' + msg._id;
+
+  const avatarHtml = `<div class="msg-avatar${showAvatar?'':' hidden'}" style="${avatarStyle(msg.sender.avatarColor)}">${initials(msg.sender.username)}</div>`;
+
+  const deleteBtn = isSelf ? `<div class="msg-actions"><div class="msg-action-btn" onclick="deleteMessage('${msg._id}')" title="Delete">🗑</div></div>` : '';
+
+  const bubbleClass = msg.deletedAt ? 'deleted' : '';
+
+  row.innerHTML = `
+    ${avatarHtml}
+    <div class="msg-bubble-wrap">
+      ${showAvatar && !isSelf ? `<div class="msg-sender">${msg.sender.username}</div>` : ''}
+      <div class="msg-bubble ${bubbleClass}">${escapeHtml(msg.content)}${deleteBtn}</div>
+      <div class="msg-time">${formatTime(msg.createdAt)}</div>
+    </div>`;
+
+  area.appendChild(row);
+  if (scroll) scrollToBottom();
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+    .replace(/\n/g,'<br>');
+}
+
+function updateRoomPreview(msg) {
+  const room = rooms.find(r => r._id === msg.room);
+  if (!room) return;
+  // Re-render sidebar to update preview
+  renderRoomList(rooms);
+}
+
+// ─── SEND MESSAGE ──────────────────────────────────────────────────────────
+function handleInput() {
+  const val = document.getElementById('msg-input').value;
+  document.getElementById('send-btn').disabled = !val.trim();
+  const count = val.length;
+  document.getElementById('char-count').textContent = count > 1800 ? `${count}/2000` : '';
+
+  // Auto-resize textarea
+  const ta = document.getElementById('msg-input');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+
+  // Typing events
+  if (!isTyping && currentRoom) {
+    isTyping = true;
+    socket.emit('typing:start', { roomId: currentRoom._id });
+  }
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    isTyping = false;
+    if (currentRoom) socket.emit('typing:stop', { roomId: currentRoom._id });
+  }, 1500);
+}
+
+function handleKeydown(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function sendMessage() {
+  const input = document.getElementById('msg-input');
+  const content = input.value.trim();
+  if (!content || !currentRoom || !socket) return;
+
+  socket.emit('message:send', { roomId: currentRoom._id, content });
+
+  input.value = '';
+  input.style.height = 'auto';
+  document.getElementById('send-btn').disabled = true;
+  document.getElementById('char-count').textContent = '';
+
+  // Stop typing
+  clearTimeout(typingTimer);
+  if (isTyping) {
+    isTyping = false;
+    socket.emit('typing:stop', { roomId: currentRoom._id });
+  }
+}
+
+function insertEmoji(emoji) {
+  const input = document.getElementById('msg-input');
+  input.value += emoji;
+  input.focus();
+  handleInput();
+}
+
+async function deleteMessage(messageId) {
+  if (!confirm('Delete this message?')) return;
+  if (socket && currentRoom) {
+    socket.emit('message:delete', { messageId, roomId: currentRoom._id });
+  }
+}
+
+// ─── TYPING UI ─────────────────────────────────────────────────────────────
+function showTyping() {
+  const names = Array.from(typingUsers.values());
+  const text = names.length === 1 ? `${names[0]} is typing…` : `${names.join(', ')} are typing…`;
+  document.getElementById('typing-text').textContent = text;
+  document.getElementById('typing-indicator').classList.add('visible');
+}
+function hideTyping() {
+  document.getElementById('typing-indicator').classList.remove('visible');
+}
+
+// ─── ONLINE USERS PANEL ────────────────────────────────────────────────────
+function updateOnlinePanel(users) {
+  const list = document.getElementById('users-panel-list');
+  const count = document.getElementById('online-count');
+  count.textContent = users.length;
+  list.innerHTML = users.map(u => `
+    <div class="user-pill" onclick="startDm('${u.userId}')">
+      <div class="avatar" style="${avatarStyle(u.avatarColor)};position:relative;">
+        ${initials(u.username)}
+        <div class="online-dot"></div>
+      </div>
+      <div>
+        <div class="uname">${u.username}</div>
+        <div class="ustatus">Online</div>
+      </div>
+    </div>`).join('');
+}
+
+function updateOnlinePanelUser(userId, username, avatarColor, online) {
+  if (online) {
+    const existing = document.getElementById('online-user-' + userId);
+    if (!existing) {
+      const list = document.getElementById('users-panel-list');
+      const count = parseInt(document.getElementById('online-count').textContent) + 1;
+      document.getElementById('online-count').textContent = count;
+      const el = document.createElement('div');
+      el.className = 'user-pill';
+      el.id = 'online-user-' + userId;
+      el.onclick = () => startDm(userId);
+      el.innerHTML = `<div class="avatar" style="${avatarStyle(avatarColor)};position:relative;">${initials(username)}<div class="online-dot"></div></div><div><div class="uname">${username}</div><div class="ustatus">Online</div></div>`;
+      list.appendChild(el);
+    }
+  } else {
+    const el = document.getElementById('online-user-' + userId);
+    if (el) {
+      el.remove();
+      const count = Math.max(0, parseInt(document.getElementById('online-count').textContent) - 1);
+      document.getElementById('online-count').textContent = count;
+    }
+  }
+}
+
+function updateUserStatus(userId, online) {
+  // Update room list dots
+  renderRoomList(rooms);
+}
+
+// ─── DM ────────────────────────────────────────────────────────────────────
+async function openDmModal() {
+  try {
+    const res = await GET('/auth/users');
+    allUsers = res.data;
+    renderDmUsers(allUsers);
+    document.getElementById('dm-modal').classList.add('open');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+function filterDmUsers() {
+  const q = document.getElementById('dm-search').value.toLowerCase();
+  renderDmUsers(allUsers.filter(u => u.username.toLowerCase().includes(q)));
+}
+
+function renderDmUsers(users) {
+  document.getElementById('dm-user-list').innerHTML = users.map(u => `
+    <div class="user-pill" onclick="startDm('${u._id}')">
+      <div class="avatar" style="${avatarStyle(u.avatarColor)};position:relative;">
+        ${initials(u.username)}
+        ${u.isOnline ? '<div class="online-dot"></div>' : ''}
+      </div>
+      <div>
+        <div class="uname">${u.username}</div>
+        <div class="ustatus">${u.isOnline ? '● Online' : '○ ' + timeAgo(u.lastSeen)}</div>
+      </div>
+    </div>`).join('') || '<div style="color:var(--text3);text-align:center;padding:1rem;font-size:.82rem;">No users found</div>';
+}
+
+async function startDm(userId) {
+  try {
+    closeModal('dm-modal');
+    const res = await POST('/rooms/direct', { targetUserId: userId });
+    const room = res.data;
+    if (!rooms.find(r => r._id === room._id)) rooms.push(room);
+    await selectRoom(room._id);
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+// ─── CREATE ROOM ────────────────────────────────────────────────────────────
+function openCreateRoom() {
+  selectedIcon = '💬';
+  document.getElementById('room-name').value = '';
+  document.getElementById('room-desc').value = '';
+  document.getElementById('room-private').checked = false;
+  document.querySelectorAll('#icon-picker span').forEach(s => s.style.outline = '');
+  document.getElementById('create-room-modal').classList.add('open');
+}
+
+function selectIcon(el) {
+  document.querySelectorAll('#icon-picker span').forEach(s => s.style.outline = '');
+  el.style.outline = '2px solid var(--accent)';
+  el.style.borderRadius = '4px';
+  selectedIcon = el.textContent;
+}
+
+async function createRoom() {
+  const name      = document.getElementById('room-name').value.trim();
+  const description = document.getElementById('room-desc').value.trim();
+  const isPrivate = document.getElementById('room-private').checked;
+  if (!name) return showToast('Room name is required', 'error');
+  try {
+    const res = await POST('/rooms', { name, description, icon: selectedIcon, isPrivate });
+    rooms.push(res.data);
+    closeModal('create-room-modal');
+    await selectRoom(res.data._id);
+    showToast(`Room #${name} created!`, 'success');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+// ─── MEMBERS LIST ───────────────────────────────────────────────────────────
+function openMembersList() {
+  if (!currentRoom) return;
+  const members = currentRoom.members || [];
+  const list = members.map(m => `
+    <div style="display:flex;align-items:center;gap:.6rem;padding:.4rem 0;border-bottom:1px solid var(--border);">
+      <div style="width:28px;height:28px;border-radius:50%;${avatarStyle(m.avatarColor)};display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;color:#fff;">${initials(m.username)}</div>
+      <span style="font-size:.875rem;">${m.username}</span>
+      ${m.isOnline ? '<span style="font-size:.7rem;color:var(--green);margin-left:auto;">● Online</span>' : '<span style="font-size:.7rem;color:var(--text3);margin-left:auto;">○ Offline</span>'}
+    </div>`).join('');
+  showToast(`${members.length} member(s) in this room`, 'info');
+}
+
+// ─── PROFILE ────────────────────────────────────────────────────────────────
+function openProfile() {
+  selectedColor = ME.avatarColor || '#6366f1';
+  const avBig = document.getElementById('profile-avatar-big');
+  avBig.textContent = initials(ME.username);
+  avBig.style.cssText = `width:64px;height:64px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:700;color:#fff;${avatarStyle(selectedColor)}`;
+  document.getElementById('profile-bio').value = ME.bio || '';
+  document.getElementById('profile-modal').classList.add('open');
+}
+
+function selectColor(el) {
+  document.querySelectorAll('#color-picker div').forEach(d => d.style.outline = '');
+  el.style.outline = '2px solid #fff';
+  selectedColor = el.dataset.color;
+  const avBig = document.getElementById('profile-avatar-big');
+  avBig.style.background = selectedColor;
+}
+
+async function saveProfile() {
+  const bio = document.getElementById('profile-bio').value.trim();
+  try {
+    const res = await PUT('/auth/profile', { bio, avatarColor: selectedColor });
+    Object.assign(ME, res.user);
+    localStorage.setItem('chat_user', JSON.stringify(ME));
+    selfAv.style.background = selectedColor;
+    closeModal('profile-modal');
+    showToast('Profile updated!', 'success');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+// ─── UTILS ─────────────────────────────────────────────────────────────────
+function scrollToBottom(instant = false) {
+  const area = document.getElementById('messages-area');
+  area.scrollTo({ top: area.scrollHeight, behavior: instant ? 'instant' : 'smooth' });
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', function(e) { if(e.target === this) this.classList.remove('open'); });
+});
+
+function logout() {
+  if (socket) socket.disconnect();
+  clearSession();
+  window.location.href = '../index.html';
+}
+
+// ─── START ──────────────────────────────────────────────────────────────────
+initSocket();
+</script>
+</body>
+</html>
